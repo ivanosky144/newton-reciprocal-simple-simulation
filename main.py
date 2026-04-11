@@ -1,88 +1,86 @@
 import numpy as np
 import matplotlib.pyplot as plt
-
+import pandas as pd
 
 class ReciprocalSimulator:
-
+    """
+    Simulator Pembagian Division-Free menggunakan Newton-Raphson.
+    Struktur kode mengikuti metodologi: Normalisasi -> Initial Guess -> Iterasi -> Denormalisasi.
+    """
     def __init__(self, d, iterations=5):
         self.d = np.float64(d)
         self.iterations = iterations
-        self.true_value = np.float64(1.0 / d)
+        self.true_value = 1.0 / self.d
         self.history = []
 
-    def lookup_initial_guess(self):
-        exponent = 0
-        normalized = self.d
-
-        while normalized > 2:
-            normalized /= 2
-            exponent += 1
-
-        while normalized < 0.5:
-            normalized *= 2
-            exponent -= 1
-
-        x0 = 1.5 - normalized
-        x0 *= 2 ** (-exponent)
-
-        return np.float64(x0)
-
-    def run(self):
-
-        x = self.lookup_initial_guess()
+    def run_simulation(self):
+        # --- TAHAP 1: NORMALISASI (Slide 8) ---
+        # Memisahkan d menjadi mantissa m [0.5, 1) dan eksponen e
+        m, e = np.frexp(self.d)
+        
+        # --- TAHAP 2: INITIAL GUESS (Slide 9) ---
+        # Menggunakan Aproksimasi Taylor Orde-1: x0 = 2 - m
+        x = np.float64(2.0 - m)
+        
         self.history.clear()
+        print(f"\n[ SIMULASI INPUT: {self.d:.2e} ]")
+        print(f"Normalisasi: Mantissa (m) = {m:.4f}, Eksponen (e) = {e}")
+        print("-" * 90)
+        print(f"{'Iter':<6} | {'Mantissa Estimate':<25} | {'Abs Error':<20} | {'Rel Error'}")
+        print("-" * 90)
 
-        print("\n" + "=" * 100)
-        print(f"TARGET d = {self.d:.6e}")
-        print(f"Manual 1/d = {self.true_value:.16e}")
-        print("=" * 100)
-
-        print(f"{'Iter':<6}{'Newton Value':<30}{'Absolute Error':<25}{'Relative Error'}")
-        print("-" * 100)
-
+        # --- TAHAP 3: ITERASI NEWTON-RAPHSON (Slide 10) ---
+        # Iterasi dilakukan pada mantissa (m) agar angka tetap stabil di sekitar 1.0
         for i in range(self.iterations + 1):
-
-            abs_error = abs(x - self.true_value)
-            rel_error = abs_error / abs(self.true_value)
-
+            target_m = 1.0 / m
+            abs_error = abs(x - target_m)
+            rel_error = abs_error / target_m
             self.history.append(abs_error)
 
-            print(f"{i:<6}"
-                  f"{x:<30.16e}"
-                  f"{abs_error:<25.3e}"
-                  f"{rel_error:.3e}")
+            print(f"{i:<6} | {x:<25.16f} | {abs_error:<20.3e} | {rel_error:.3e}")
 
-            x = x * (2.0 - self.d * x)
+            # Rumus Division-Free: x = x(2 - mx)
+            x = x * (2.0 - m * x)
 
-        print("=" * 100)
+        # --- TAHAP 4: DENORMALISASI ---
+        # Mengembalikan hasil ke skala asli: (1/m) * 2^-e
+        final_res = x * (2.0**-e)
+        
+        print("-" * 90)
+        print(f"Hasil Akhir (Simulasi) : {final_res:.16e}")
+        print(f"Hasil Standar (Python) : {self.true_value:.16e}")
+        print(f"Final Absolute Error   : {abs(final_res - self.true_value):.3e}")
+        
+        return self.history
 
-        self.plot_convergence()
+    def plot_convergence(self, all_histories):
+        plt.figure(figsize=(10, 6))
+        for d_val, hist in all_histories.items():
+            plt.semilogy(range(len(hist)), hist, marker='o', label=f'd = {d_val}')
 
-    def plot_convergence(self):
-
-        plt.figure()
-        plt.semilogy(range(len(self.history)),
-                     self.history,
-                     marker='o')
-
-        plt.title(f"Quadratic Convergence (d = {self.d:.2e})")
-        plt.xlabel("Iteration")
-        plt.ylabel("Absolute Error (log scale)")
-        plt.grid(True)
+        plt.title("Analisis Konvergensi Kuadratik Newton-Raphson", fontsize=14)
+        plt.xlabel("Iterasi (n)", fontsize=12)
+        plt.ylabel("Galat Absolut (Skala Log)", fontsize=12)
+        plt.grid(True, which="both", ls="--", alpha=0.6)
+        plt.legend()
+        plt.tight_layout()
         plt.show()
 
 if __name__ == "__main__":
-
-    targets = [
-        5.0,
-        12345.0,
-        1_000_000.0,
-        987654321.0,
-        1e10
-    ]
-
-    iterations = 5
-
-    for d in targets:
-        simulator = ReciprocalSimulator(d, iterations)
-        simulator.run()
+    # Sampel Input yang Lebih Representatif:
+    # 1. Konstanta Fisika (Kecepatan Cahaya)
+    # 2. Angka Astronomis
+    # 3. Angka Mikroskopis
+    # 4. Angka Irrasional (Pi)
+    sample_inputs = [299792458, 1.5e15, 1e-12, np.pi]
+    
+    all_results = {}
+    sim = None
+    
+    for val in sample_inputs:
+        sim = ReciprocalSimulator(val)
+        history = sim.run_simulation()
+        all_results[f"{val:.1e}"] = history
+    
+    if sim:
+        sim.plot_convergence(all_results)
